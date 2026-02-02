@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rock Paper Scissors Pro</title>
+<style>
+body { font-family: Arial,sans-serif; text-align:center; background: linear-gradient(to right,#8e2de2,#4a00e0); color:white; margin:0; padding:20px; }
+h1 { margin-bottom:20px; font-size:28px; }
+.scoreboard { display:flex; justify-content:center; gap:20px; flex-wrap:wrap; margin-bottom:20px; }
+.score-container { width:150px; }
+.score-container div { margin-bottom:5px; font-size:18px; }
+.progress-bar { width:100%; height:12px; background: rgba(255,255,255,0.2); border-radius:6px; overflow:hidden; }
+.progress-bar div { height:100%; width:0%; background: gold; border-radius:6px; transition: width 0.3s ease; }
+.choices { display:flex; justify-content:center; gap:30px; flex-wrap:wrap; margin-bottom:20px; }
+.choice { cursor:pointer; transition: transform 0.2s, box-shadow 0.3s; border-radius:10px; padding:5px; background-color: rgba(255,255,255,0.1); }
+.choice img { width:90px; transition: transform 0.2s; }
+.choice:hover img, .choice.active img { transform: scale(1.2); }
+.choice span { display:block; margin-top:5px; font-size:16px; }
+#result { font-size:20px; margin:20px 0; min-height:30px; }
+button { padding:10px 20px; font-size:16px; cursor:pointer; border:none; border-radius:5px; background-color:#ffffff30; color:white; transition:0.3s; }
+button:hover { background-color:#ffffff70; }
+canvas { position:fixed; top:0; left:0; pointer-events:none; width:100%; height:100%; }
+/* Modal */
+.modal { display:none; position:fixed; z-index:10; left:0; top:0; width:100%; height:100%; background-color: rgba(0,0,0,0.7); }
+.modal-content { background-color:#4a00e0; color:white; margin:25% auto; padding:30px; border-radius:10px; width:80%; max-width:400px; text-align:center; font-size:22px; }
+.modal-content button { margin-top:20px; padding:10px 20px; font-size:18px; cursor:pointer; border:none; border-radius:5px; background-color:#ffffff30; color:white; }
+.modal-content button:hover { background-color:#ffffff70; }
+@media screen and (max-width:480px){ .choices img{ width:70px; } h1{ font-size:24px; } #result{ font-size:18px; } }
+</style>
+</head>
+<body>
+
+<h1>Rock Paper Scissors Pro</h1>
+
+<div>
+  <label>Match Mode: 
+    <select id="match-mode">
+      <option value="3">Best of 3</option>
+      <option value="5" selected>Best of 5</option>
+      <option value="7">Best of 7</option>
+    </select>
+  </label>
+  <label>Difficulty: 
+    <select id="difficulty">
+      <option value="easy">Easy</option>
+      <option value="medium">Medium</option>
+      <option value="hard" selected>Hard</option>
+    </select>
+  </label>
+</div>
+
+<div class="scoreboard">
+  <div class="score-container">
+    <div id="player-score-text">Player: 0</div>
+    <div class="progress-bar"><div id="player-progress"></div></div>
+  </div>
+  <div class="score-container">
+    <div id="computer-score-text">Computer: 0</div>
+    <div class="progress-bar"><div id="computer-progress"></div></div>
+  </div>
+</div>
+
+<div class="choices" id="choices-container">
+  <div class="choice" data-choice="rock"><img src="rock.png" alt="Rock"><span>Rock</span></div>
+  <div class="choice" data-choice="paper"><img src="paper.png" alt="Paper"><span>Paper</span></div>
+  <div class="choice" data-choice="scissors"><img src="scissors.png" alt="Scissors"><span>Scissors</span></div>
+</div>
+
+<div id="result">Make your choice!</div>
+<button onclick="resetGame()">Reset Game</button>
+
+<canvas id="confetti-canvas"></canvas>
+
+<div id="winner-modal" class="modal">
+  <div class="modal-content">
+    <span id="modal-text"></span>
+    <button onclick="closeModal()">Play Again</button>
+  </div>
+</div>
+
+<script>
+let playerScore=0,computerScore=0,totalRounds=5,history=[];
+const canvas=document.getElementById('confetti-canvas');
+const ctx=canvas.getContext('2d');canvas.width=window.innerWidth;canvas.height=window.innerHeight;let confettiParticles=[];
+function createConfetti(){for(let i=0;i<150;i++){confettiParticles.push({x:Math.random()*canvas.width,y:Math.random()*canvas.height-canvas.height,r:Math.random()*6+4,d:Math.random()*10+10,color:`hsl(${Math.random()*360},100%,50%)`,tilt:Math.random()*10-10,tiltAngleIncrement:Math.random()*0.07+0.05})}}
+function drawConfetti(){ctx.clearRect(0,0,canvas.width,canvas.height);confettiParticles.forEach(p=>{ctx.beginPath();ctx.lineWidth=p.r/2;ctx.strokeStyle=p.color;ctx.moveTo(p.x+p.tilt+p.r/4,p.y);ctx.lineTo(p.x+p.tilt,p.y+p.tilt+p.r/4);ctx.stroke()});updateConfetti()}
+function updateConfetti(){confettiParticles.forEach(p=>{p.tiltAngle+=p.tiltAngleIncrement;p.y+=(Math.cos(p.d)+3+p.r/2)/2;p.x+=Math.sin(p.d);p.tilt=Math.sin(p.tiltAngle)*12;if(p.y>canvas.height){p.x=Math.random()*canvas.width;p.y=-20}});if(confettiParticles.length>0)requestAnimationFrame(drawConfetti)}
+function triggerConfetti(){createConfetti();drawConfetti();setTimeout(()=>confettiParticles=[],2000)}
+
+const modal=document.getElementById('winner-modal');const modalText=document.getElementById('modal-text');
+
+const container=document.getElementById('choices-container');
+container.addEventListener('click',e=>{const choiceEl=e.target.closest('.choice');if(choiceEl)play(choiceEl.dataset.choice)});
+let touchstartX=0,touchstartY=0,touchendX=0,touchendY=0;
+container.addEventListener('touchstart',e=>{touchstartX=e.changedTouches[0].screenX;touchstartY=e.changedTouches[0].screenY});
+container.addEventListener('touchend',e=>{touchendX=e.changedTouches[0].screenX;touchendY=e.changedTouches[0].screenY;handleSwipe()});
+function handleSwipe(){const dx=touchendX-touchstartX,dy=touchendY-touchstartY;if(Math.abs(dx)>Math.abs(dy)){if(dx>40)play('rock');else if(dx<-40)play('scissors')}else if(dy<-40)play('paper')}
+
+function computerChoiceAI(){const difficulty=document.getElementById('difficulty').value;if(difficulty==='easy')return['rock','paper','scissors'][Math.floor(Math.random()*3)];if(difficulty==='medium'){if(history.length<2)return['rock','paper','scissors'][Math.floor(Math.random()*3)];const last=history[history.length-1];const choices=['rock','paper','scissors'];return choices[Math.floor(Math.random()*3)]}if(difficulty==='hard'){if(history.length<2)return['rock','paper','scissors'][Math.floor(Math.random()*3)];const last=history[history.length-1];if(last==='rock')return 'paper';if(last==='paper')return 'scissors';return 'rock'}}
+
+function play(playerChoice){
+const compChoice=computerChoiceAI();history.push(playerChoice);
+let result='';
+if(playerChoice===compChoice){result="It's a tie!";navigator.vibrate(100)}
+else if((playerChoice==='rock'&&compChoice==='scissors')||(playerChoice==='paper'&&compChoice==='rock')||(playerChoice==='scissors'&&compChoice==='paper')){result="You win!";playerScore++;navigator.vibrate([100,50,100]);triggerConfetti()}
+else{result="You lose!";computerScore++;navigator.vibrate([200])}
+
+document.getElementById('player-score-text').textContent=`Player: ${playerScore}`;
+document.getElementById('computer-score-text').textContent=`Computer: ${computerScore}`;
+document.getElementById('player-progress').style.width=`${playerScore*20}%`;
+document.getElementById('computer-progress').style.width=`${computerScore*20}%`;
+document.getElementById('result').textContent=`You chose ${playerChoice}, computer chose ${compChoice}. ${result}`;
+
+totalRounds=parseInt(document.getElementById('match-mode').value);
+const winThreshold=Math.ceil(totalRounds/2);
+if(playerScore===winThreshold||computerScore===winThreshold){
+setTimeout(()=>showWinner(playerScore===winThreshold?"You won the match!":"Computer won the match!"),500)}}
+
+function showWinner(msg){modalText.textContent=msg;modal.style.display='block'}
+function closeModal(){modal.style.display='none';resetGame()}
+function resetGame(){playerScore=0;computerScore=0;history=[];document.getElementById('player-score-text').textContent='Player: 0';document.getElementById('computer-score-text').textContent='Computer: 0';document.getElementById('player-progress').style.width='0%';document.getElementById('computer-progress').style.width='0%';document.getElementById('result').textContent='Make your choice!'}
+</script>
+</body>
+</html>
